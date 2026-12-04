@@ -177,6 +177,20 @@ def build(result):
     advice = agent.get('advice', {}) if isinstance(agent.get('advice'), dict) else {}
     advice_text = str(advice.get('text', '')).strip()
     advice_mode = '模型 AI 分析' if advice.get('mode') == 'model' else '本地自动化工程分析'
+    history = agent.get('history', []) if isinstance(agent.get('history'), list) else []
+    candidate_rows = []
+    for item in history:
+        objective = item.get('objective', {}) if isinstance(item.get('objective'), dict) else {}
+        quality = objective.get('route_quality', {}) if isinstance(objective.get('route_quality'), dict) else {}
+        candidate_rows.append(
+            f'<tr><td>{esc(item.get("pass"))}{" · 采用" if item.get("selected") else ""}</td>'
+            f'<td>{esc(item.get("strategy", "full"))}</td><td>{esc(item.get("drc", {}).get("errors", "—"))}</td>'
+            f'<td>{esc(item.get("stats", {}).get("routed", "—"))}/{esc(item.get("stats", {}).get("total", "—"))}</td>'
+            f'<td>{float(quality.get("p95_detour_ratio", 0)):.2f}x</td>'
+            f'<td>{int(quality.get("branches_over_2x", 0))}</td>'
+            f'<td>{float(item.get("stats", {}).get("total_length", 0)):,.1f}</td>'
+            f'<td>{int(item.get("stats", {}).get("bends", 0))}</td></tr>')
+    candidate_table = ''.join(candidate_rows) or '<tr><td colspan="8">本次结果没有多候选优化记录。</td></tr>'
     risk_notes = []
     for row in risk[:5]:
         role = roles.get(row.get('net'), 'other')
@@ -204,6 +218,7 @@ def build(result):
 <div class="grid2"><div class="box"><b>已验证事实</b><ul>{_list(map(esc, facts))}</ul></div><div class="box warn"><b>制造/电气签核缺口</b><ul>{_list(gaps)}</ul></div></div>
 <h2>2. 全局布线图</h2><div class="figure">{full_svg}</div><div class="caption">图 1. 全局路径。颜色依据上传 Type 与网络名称线索分类，仅用于审查导航，不等同于已确认的电气功能或工艺层。</div>
 <h2>3. 路径质量与绕行分析</h2><div class="grid2"><div class="box"><b>分布指标</b><ul><li>中位 / P90 / P95 线长：{p50_len:.1f} / {p90_len:.1f} / {p95_len:.1f} {esc(unit)}</li><li>中位 / P95 绕行比：{p50_detour:.2f}x / {p95_detour:.2f}x</li><li>绕行比 &gt;1.5x：{detour15}/{len(rows)}；&gt;2.0x：{detour2}/{len(rows)}</li><li>转弯数 ≥15：{bends15}/{len(rows)}</li></ul></div><div class="box warn"><b>指标解释</b><p>绕行比将实际路径与端点间无障碍 45°/90°几何下界比较，用于定位拥塞和蛇形绕行。它不是阻抗、压降、时序或可靠性指标。</p></div></div>
+<h3>候选方案比较与自动选优</h3><table><thead><tr><th>轮次</th><th>策略</th><th>DRC</th><th>布通分支</th><th>P95 绕行</th><th>&gt;2x</th><th>总长 ({esc(unit)})</th><th>转弯</th></tr></thead><tbody>{candidate_table}</tbody></table><p class="small">只有满足硬 DRC 与连通性门槛的候选才按极端绕行、P95/最大绕行、总长和转弯继续比较；“采用”表示最终输出方案。</p>
 <h3>网络级长度与复杂度 Top 15</h3><table><thead><tr><th>网络</th><th>分支</th><th>总长 ({esc(unit)})</th><th>最长分支</th><th>转弯</th><th>最大绕行</th></tr></thead><tbody>{net_rows}</tbody></table>
 <h2 class="pagebreak">4. 异常路径高亮</h2><div class="figure">{risk_svg}</div><div class="caption">图 2. 按绕行比、长度和转弯数排序的前三条路径高亮；用于人工审查定位，不表示 DRC 错误。</div><table><thead><tr><th>网络</th><th>端点</th><th>长度 ({esc(unit)})</th><th>绕行</th><th>转弯</th></tr></thead><tbody>{risk_rows}</tbody></table><div class="box warn"><b>工程复核建议</b><ul>{_list(risk_notes, '没有可分析的已布通路径。')}</ul></div>
 <h2>5. 从上传表格识别的设计意图</h2><p>{role_badges or '没有可分类的网络。'}</p><div class="grid2"><div class="box"><b>识别方法</b><p>优先采用上传表格中的 Type 与加粗标记；缺失时才按网络名称推测。网络名称推测不会自动成为线宽、电流或时序约束。</p></div><div class="box {'warn' if intent['type_conflicts'] else ''}"><b>数据冲突</b><ul>{type_conflicts or '<li>未发现同一网络的显式 Type 冲突。</li>'}</ul></div></div>

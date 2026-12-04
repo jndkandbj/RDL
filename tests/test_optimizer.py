@@ -2,7 +2,7 @@ import copy
 import threading
 import unittest
 
-from rdl.agent import evaluate, local_scope, priority_order
+from rdl.agent import evaluate, local_scope, priority_order, route_quality, run
 from rdl.drc import check
 from rdl.native_router import Router
 from rdl.router import prepare
@@ -52,6 +52,58 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(focus, ['N2'])
         self.assertTrue(fixed)
         self.assertEqual({route['net'] for route in fixed}, {'N1'})
+
+    def test_detour_quality_is_measured_and_drives_local_reroute(self):
+        result = self.base_result()
+        route = next(route for route in result['routes'] if route['net'] == 'N1')
+        route.update(points=[(-100, 0), (-100, 100), (100, 100), (100, 0)],
+                     length=400, bends=2)
+        result['stats']['total_length'] = sum(item['length'] for item in result['routes'])
+        result['stats']['bends'] = sum(item['bends'] for item in result['routes'])
+        result['drc'] = {'violations': [], 'summary': {'errors': 0, 'warnings': 0}}
+
+        quality = route_quality(result)
+        self.assertEqual(quality['branches_over_1_5x'], 1)
+        self.assertEqual(quality['max_detour_ratio'], 2)
+        focus, fixed = local_scope(result)
+        self.assertEqual(focus, ['N1'])
+        self.assertEqual({item['net'] for item in fixed}, {'N2'})
+
+    def test_complete_candidate_with_lower_detour_beats_shorter_total_only_candidate(self):
+        baseline = self.base_result()
+        detoured = copy.deepcopy(baseline)
+        route = detoured['routes'][0]
+        direct = ((route['target'][0]-route['source'][0])**2 +
+                  (route['target'][1]-route['source'][1])**2) ** .5
+        route['length'] = direct*2.1
+        detoured['stats']['total_length'] = sum(item['length'] for item in detoured['routes'])
+        clean_obj = evaluate(baseline, True)
+        detour_obj = evaluate(detoured, True)
+        self.assertGreater(tuple(-v for v in clean_obj['values']),
+                           tuple(-v for v in detour_obj['values']))
+
+    def test_zero_drc_candidate_does_not_stop_quality_search_early(self):
+        inputs = prepare(payload())
+        calls = []
+
+        class FixedRouter:
+            def __init__(self, result):
+                self.result = result
+
+            def run(self):
+                return copy.deepcopy(self.result)
+
+        def factory(terminals, pairs, rules, **kwargs):
+            calls.append(rules['pitch'])
+            return FixedRouter(self.base_result())
+
+        result = run(inputs, {'max_passes': 2, 'rules_confirmed': True,
+                              'use_ai': False, 'profile_name': ''}, {},
+                     threading.Event(), lambda **kwargs: None, factory)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(result['agent']['history']), 2)
+        self.assertEqual(result['agent']['history'][0]['drc']['errors'], 0)
+        self.assertEqual(result['agent']['stop_reason'], 'pass_limit')
 
     def test_local_reroute_respects_frozen_wire_and_passes_drc(self):
         ts, pairs, rules = prepare(payload())

@@ -83,6 +83,29 @@ class DrcAndGdsTests(unittest.TestCase):
         self.assertIn('h2,h3{break-after:avoid-page;page-break-after:avoid}', report)
         self.assertIn('工艺规则尚未由用户或封装厂确认', report)
 
+    def test_professional_report_compares_candidates_and_marks_selected_pass(self):
+        result = result_fixture()
+        result['drc'] = check(result)
+        result['agent']['history'] = [
+            {'pass': 1, 'strategy': 'full', 'selected': False,
+             'drc': {'errors': 0}, 'stats': {'routed': 1, 'total': 1,
+                                             'total_length': 35, 'bends': 7},
+             'objective': {'route_quality': {'p95_detour_ratio': 1.75,
+                                             'branches_over_2x': 1}}},
+            {'pass': 2, 'strategy': 'quality_local', 'selected': True,
+             'drc': {'errors': 0}, 'stats': {'routed': 1, 'total': 1,
+                                             'total_length': 22, 'bends': 3},
+             'objective': {'route_quality': {'p95_detour_ratio': 1.10,
+                                             'branches_over_2x': 0}}},
+        ]
+
+        report = professional_report(result)
+
+        self.assertIn('候选方案比较与自动选优', report)
+        self.assertIn('2 · 采用', report)
+        self.assertIn('quality_local', report)
+        self.assertIn('1.10x', report)
+
     def test_report_is_concise_and_separates_routing_drc_and_manufacturing(self):
         result = result_fixture()
         result['drc'] = check(result)
