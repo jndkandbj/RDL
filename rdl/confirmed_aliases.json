@@ -1,0 +1,15 @@
+[
+  {"bump": "OTP_VPP", "pad": "VPP_OTP"},
+  {"bump": "RXIN1", "pad": "RX1"},
+  {"bump": "RXIN2", "pad": "RX2"},
+  {"bump": "RXIN3", "pad": "RX3"},
+  {"bump": "RXIN4", "pad": "RX4"},
+  {"bump": "RXIN5", "pad": "RX5"},
+  {"bump": "RXIN6", "pad": "RX6"},
+  {"bump": "RXIN7", "pad": "RX7"},
+  {"bump": "RXIN8", "pad": "RX8"},
+  {"bump": "RXIN9", "pad": "RX9"},
+  {"bump": "RXIN10", "pad": "RX10"},
+  {"bump": "RXIN11", "pad": "RX11"},
+  {"bump": "VSS_SW", "pad": "VSS_VSW"}
+]

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111923"><title>RDL Studio · 自动布线智能体</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/workflow.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="RDL Studio 首页"><span class="brandmark">R<span>↗</span></span><strong>RDL <em>Studio</em></strong><span class="version">LOCAL WORKSPACE</span></a>
+    <nav><span class="active">布线工作台</span><button id="llmSettingsBtn" class="text-button">模型设置</button><button id="helpBtn" class="text-button">使用说明 ↗</button></nav>
+    <button class="service-status" id="serviceStatus" title="点击重新检查本地引擎"><i></i><span id="serviceLabel">正在连接引擎</span></button>
+  </header>
+  <main class="workflow-shell">
+    <nav class="workflow-nav" aria-label="布线操作步骤">
+      <button data-step="1" aria-current="step"><b>1</b><span>上传表格<small id="importStepStatus">需要两份文件</small></span></button>
+      <button data-step="2"><b>2</b><span>核对连接<small id="checkStepStatus">确认名称与坐标</small></span></button>
+      <button data-step="3"><b>3</b><span>设置并布线<small id="rulesStepStatus">线宽、间距与精度</small></span></button>
+      <button data-step="4"><b>4</b><span>查看结果<small id="resultStepStatus">布线图与导出</small></span></button>
+    </nav>
+    <section id="importStep" class="workflow-step" data-step-panel="1" aria-labelledby="importHeading">
+      <div class="step-heading"><div><span class="step-kicker">第 1 步 / 共 4 步</span><h1 id="importHeading" tabindex="-1">先上传两份坐标表</h1><p>Bump 是芯片上的连接点，Pad 是要接到的焊盘。每种上传一份即可。</p></div><button class="secondary-button" id="demoBtn">没有文件？载入示例</button></div>
+      <div class="upload-grid">
+        <div class="file-card" data-kind="bump">
+          <div class="file-top"><span class="terminal-icon bump-icon">●</span><div><strong>Bump 坐标表</strong><small id="bumpFileInfo">尚未上传</small></div></div>
+          <p>把 Bump List 文件拖到这里<br>或点击下方按钮选择</p><button class="file-button" data-upload="bump">选择 Bump 文件</button><small class="upload-format">支持 Excel (.xlsx)、CSV、TSV · 最大 8 MB</small>
+          <input type="file" id="bumpFile" accept=".xlsx,.csv,.tsv" hidden>
+        </div>
+        <div class="file-card" data-kind="pad">
+          <div class="file-top"><span class="terminal-icon pad-icon">●</span><div><strong>Pad 坐标表</strong><small id="padFileInfo">尚未上传</small></div></div>
+          <p>把 Pad List 文件拖到这里<br>或点击下方按钮选择</p><button class="file-button" data-upload="pad">选择 Pad 文件</button><small class="upload-format">支持 Excel (.xlsx)、CSV、TSV · 最大 8 MB</small>
+          <input type="file" id="padFile" accept=".xlsx,.csv,.tsv" hidden>
+        </div>
+      </div>
+      <div class="upload-help"><div><strong>不需要手动整理成固定格式</strong><p>系统会尝试识别网络名和 X / Y 坐标，下一步可以预览并修正识别结果。</p></div><div class="template-row"><button class="link-button" data-template="bump">下载 Bump 模板 ↓</button><button class="link-button" data-template="pad">下载 Pad 模板 ↓</button></div></div>
+      <p id="uploadReadiness" class="readiness" role="status">请先选择 Bump 和 Pad 文件。</p>
+    </section>
+    <section id="reviewStep" class="workflow-step" data-step-panel="2" aria-labelledby="reviewHeading" hidden>
+      <div class="step-heading"><div><span class="step-kicker">第 2 步 / 共 4 步</span><h1 id="reviewHeading" tabindex="-1">检查这两份表能否对应</h1><p>先看坐标列是否识别正确，再核对下面的网络名称。名称不同的连接可以逐项确认。</p></div><span id="checksBadge" class="review-badge">待导入</span></div>
+      <div class="connection-options form-grid"><label>连接方式<select id="pairing"><option value="net">按网络名称连接（支持多端）</option><option value="row">按有效行顺序配对</option></select></label><label>两份表的坐标单位<select id="unit"><option value="µm">微米 µm</option><option value="mm">毫米 mm</option></select></label><p class="field-note">两表须使用同一坐标系。切换单位仅修改标记，不换算数值。</p></div>
+      <section id="checksPanel" class="workspace-pane" tabindex="-1" aria-label="表格检查">
+        <div class="pane-heading"><div><h3>表格识别结果</h3><p>点击“预览数据”查看原表；识别错误时展开列对应设置。</p></div><button id="analyzeBtn">重新检查</button></div>
+        <div class="import-review"><article><h4><i class="legend-bump"></i>Bump 表格</h4><div id="bumpMapping" class="mapping" hidden></div><p class="mapping-empty">请先上传 Bump 文件。</p></article><article><h4><i class="legend-pad"></i>Pad 表格</h4><div id="padMapping" class="mapping" hidden></div><p class="mapping-empty">请先上传 Pad 文件。</p></article></div>
+        <section class="review-section ai-review-card" aria-labelledby="tableAiHeading">
+          <div class="ai-review-heading"><div><h4 id="tableAiHeading">AI 检查表格与列对应</h4><p>让 AI 解释表格内容，并建议 Bump / Pad 的列对应；采纳前可逐项核对。</p></div><span id="assistantMode" class="muted">本地规则助手</span></div>
+          <div class="ai-model-row"><p id="llmConfigStatus" class="ai-model-status">模型服务未配置</p><button id="openLlmSettings" class="link-button">模型设置</button></div>
+          <label class="ai-consent"><input id="useAi" type="checkbox"><span><strong>允许本次任务使用 AI</strong><small id="aiDisclosure">正在检查模型配置…</small></span></label>
+          <button id="adviceBtn" class="ai-secondary-button">AI 检查表格与列对应</button>
+          <p class="ai-review-note">勾选授权后，会发送每张表最多 3 行样例和列对应信息供 AI 判断；不会发送整张表。建议仅供参考，采纳前请核对。</p>
+          <div id="agentAdvice" class="agent-advice" hidden></div>
+        </section>
+        <section id="preflightSection" class="review-section" hidden><h4>网络名称与连接关系</h4><div id="preflight" class="preflight" aria-live="polite"></div></section>
+        <section class="review-section agent-panel"><h4>网络功能与工艺提示</h4><div id="agentPlan"><p class="field-note">导入两份表格后，自动检查网络名称、连接关系与工艺要求。</p></div></section>
+      </section>
+    </section>
+    <section id="rulesStep" class="workflow-step" data-step-panel="3" aria-labelledby="rulesHeading" hidden>
+      <div class="step-heading"><div><span class="step-kicker">第 3 步 / 共 4 步</span><h1 id="rulesHeading" tabindex="-1">设置规则，开始布线</h1><p>常用参数在这里直接修改。完成后点击底部“开始自动布线”。</p></div><button data-step="2">← 返回核对连接</button></div>
+      <div class="rules-layout"><div>
+      <section class="settings-card rules-section">
+        <div class="section-title"><h2>常用布线参数</h2><span class="muted" id="unitLabel">单位 µm</span></div>
+        <div class="form-grid">
+          <label>线宽<input id="width" type="number" min="0.001" step="any" value="4"><small>线路本身有多宽</small></label>
+          <label>最小间距<input id="spacing" type="number" min="0" step="any" value="4"><small>不同网络之间至少留多少空隙</small></label>
+          <label>网格步长<input id="pitch" type="number" min="0.001" step="any" value="10"><small>搜索精度；数值越小，计算量越大</small></label>
+          <label>边界余量<input id="margin" type="number" min="0.00001" step="any" value="100"><small>端点外侧可用于绕线的空间</small></label>
+          <label class="wide-field">加粗网络线宽（选填）<input id="thick_width" type="number" min="0.001" step="any" placeholder="表中要求加粗时填写；留空按基础线宽预览"><small>仅对表格中标记“加粗”的网络生效</small></label>
+        </div>
+        <p class="rule-hint">线宽、间距请按工艺填写；默认 4 / 4 仅供预览。</p>
+        <label class="agent-check confirmation"><input id="rulesConfirmed" type="checkbox">我已核对坐标单位、线宽和间距</label>
+        <p class="field-note">未勾选也能生成预览；结果会保留“工艺待确认”提示。</p>
+      </section>
+      <details class="advanced-rules settings-card"><summary>更多几何与搜索设置<span>端点直径 / 方向 / 转弯</span></summary>
+        <div class="form-grid">
+          <label>默认 Bump 直径<input id="bump_size" type="number" min="0.00001" step="any" value="20"></label>
+          <label>默认 Pad 直径<input id="pad_size" type="number" min="0.00001" step="any" value="30"></label>
+          <label>转弯惩罚<input id="bend_penalty" type="number" min="0" step="any" value="15"></label>
+          <label>允许方向<select id="diagonal"><option value="true">水平 / 垂直 / 45°</option><option value="false">仅水平 / 垂直</option></select></label>
+        </div>
+        <p class="field-note">端点均为圆形，直径优先取自表格。网格越细，计算量越大。两表须使用相同坐标系；切换单位只改变标记，不换算数值。</p>
+        </details>
+        <p class="field-note" id="sizeExplanation">端点直径优先取自表格，缺失时使用默认值。加粗按固定线宽执行，尚不支持自动加粗到 space 极限。Die 外形仅作参考，当前允许布线超出 Die。</p>
+      </div><div class="settings-side">
+      <section class="settings-card"><h2>本次任务</h2><div id="taskRecap" class="task-recap">导入表格后显示任务概要。</div><button data-step="2" class="link-button">修改连接与单位 →</button></section>
+      <section class="settings-card">
+        <div class="section-title"><h2>自动重试</h2></div>
+        <label class="agent-check"><input id="agentEnabled" type="checkbox" checked>失败后自动诊断并重试</label>
+        <label class="agent-limit">最多布线次数<select id="maxPasses"><option value="1">1 次（只诊断）</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
+        <p class="field-note">保留独立 DRC 目标值最好的结果。先优先处理问题网络，冻结干净网络后局部重布；必要时再改变网格或转弯参数。线宽、间距、连接关系和边界不变，每次搜索最多 300 秒。</p>
+      </section>
+      <section class="settings-card"><div class="section-title"><h2>规则模板</h2><span class="muted">保存在本机浏览器</span></div><div class="profile-controls">
+          <label for="ruleProfile">载入已有模板</label><select id="ruleProfile"><option value="">选择本机模板</option></select>
+          <div><button id="loadProfile">应用模板</button><button id="deleteProfile" class="text-button">删除模板</button></div>
+          <label for="profileName">保存当前规则为</label><input id="profileName" maxlength="80" placeholder="例如：项目 A · 单层 4/4">
+          <button id="saveProfile">保存当前规则</button>
+      </div></section>
+      <section class="settings-card ai-assistant-card"><div class="section-title"><h2>AI 规则建议</h2></div>
+        <button id="ruleAdviceBtn" class="primary-button ai-primary-button">✨ AI 生成规则建议</button>
+        <p class="ai-primary-note">根据上传表格自动识别的网络类型、加粗要求、数据冲突和几何规模，给出工程说明及可编辑的搜索参数建议；不会自动开始布线。</p>
+        <p class="ai-consent-reminder">使用前请在第 2 步勾选 AI 授权。规则建议会发送端点/网络统计、坐标范围、必要的网络名称、类型与加粗摘要、冲突和当前参数；不发送原始表格行或完整端点坐标，也不代表工艺确认或 DRC 签核。<button type="button" class="link-button" data-step="2">前往授权与表格检查 →</button></p>
+        <div id="ruleAdviceStatus" class="agent-advice" hidden></div>
+      </section>
+      </div></div>
+    </section>
+    <section class="workspace workflow-step" id="resultStep" data-step-panel="4" aria-label="查看布线结果" hidden>
+      <div class="workspace-heading"><div><span class="step-kicker">第 4 步 / 共 4 步</span><h2 id="resultHeading" tabindex="-1">布线结果 <span id="viewBadge" data-status="idle" role="status">等待输入</span></h2></div><div class="export-actions"><button id="openProfessionalReport" class="bundle-button" disabled>预览专业评审报告</button><button id="downloadProfessionalPdf" class="bundle-button" disabled>下载专业报告 PDF</button><button id="exportBundle" class="bundle-button" disabled>↓ 下载完整结果包</button><details class="export-menu"><summary>单独导出</summary><div class="exports" aria-label="导出布线结果"><button id="exportSvg" title="导出完整布局，使用实际线宽" disabled>SVG 布线图</button><button id="exportJson" title="导出完整数据和诊断结果" disabled>JSON 数据</button><button id="exportCsv" title="导出全部分支路径坐标与状态" disabled>路径 CSV</button></div></details></div></div>
+      <div class="metrics">
+        <div><span>树分支总数</span><strong id="metricTotal">—</strong><small>BRANCHES</small></div>
+        <div><span>已布通</span><strong id="metricRouted" class="green">—</strong><small id="metricRate">ROUTED</small></div>
+        <div><span>未布通</span><strong id="metricFailed">—</strong><small>UNROUTED</small></div>
+        <div><span>总线长</span><strong id="metricLength">—</strong><small id="lengthUnit">µm</small></div>
+      </div>
+      <p id="networkSummary" class="network-summary">导入后自动检查同名网络、待确认名称及加粗要求。</p>
+      <section class="task-strip" aria-label="智能体任务">
+        <div class="task-caption"><span class="task-dot"></span><h3 id="agentTitle" role="status">等待导入两份表格</h3><button id="taskShortcut" class="link-button" data-open-view="checks">查看检查 →</button></div>
+        <ol class="agent-steps" id="agentSteps" hidden><li>导入</li><li>检查</li><li>布线</li><li>诊断</li><li>保存</li></ol>
+      </section>
+      <div class="result-shortcuts"><button id="failedShortcut" hidden>只看未布通线路 →</button><button data-open-view="details" data-open-logs>查看运行日志 →</button><button data-step="3">修改参数 / 重新布线 →</button></div>
+      <div class="workspace-tabs" role="tablist" aria-label="工作台功能">
+        <button id="canvasViewTab" role="tab" aria-selected="true" aria-controls="canvasPanel" data-workspace-tab="canvas" class="active">布线图</button>
+        <button id="diagnosisViewTab" role="tab" aria-selected="false" aria-controls="diagnosisPanel" data-workspace-tab="diagnosis" tabindex="-1">布线诊断 <span id="diagnosisBadge">待运行</span></button>
+        <button id="detailsViewTab" role="tab" aria-selected="false" aria-controls="detailsPanel" data-workspace-tab="details" tabindex="-1">连接与日志 <span id="detailsBadge">0</span></button>
+      </div>
+      <section id="diagnosisPanel" class="workspace-pane agent-panel" data-workspace-view="diagnosis" role="tabpanel" aria-labelledby="diagnosisViewTab" tabindex="0" hidden>
+        <div class="pane-heading"><div><h3>布线过程与原因分析</h3><p>查看每次尝试、采用的结果，以及未布通原因和处理建议。</p></div><button data-open-view="details" data-open-logs>查看运行日志 →</button></div>
+        <div id="diagnosisEmpty" class="pane-empty"><span>还没有布线诊断</span><p>开始布线后，这里会显示尝试记录和结果分析。</p></div>
+        <div id="agentOutcome" hidden></div>
+        <div id="resultAgentAdvice" class="agent-advice" hidden></div>
+        <p id="artifactStatus" class="field-note">完成后自动保存布线图、路径数据、DRC 检查结果和运行日志。</p>
+      </section>
+      <section class="canvas-panel" id="canvasPanel" data-workspace-view="canvas" role="tabpanel" aria-labelledby="canvasViewTab" tabindex="0" aria-label="布线画布">
+        <div class="canvas-toolbar"><div class="view-switch"><span class="active">布局视图</span><span id="gridInfo">单层 · 2D</span></div><div class="view-options"><label><input id="showLabels" type="checkbox">端点标注</label><label><input id="showFailed" type="checkbox" checked>未布通飞线</label><button id="fitBtn" title="适应视图">⊡ <span>适应</span></button><button id="focusBtn" aria-pressed="false" title="放大画布，Esc 退出">⛶ <span>放大画布</span></button></div></div>
+        <div class="display-settings"><label for="colorMode">线路配色</label><select id="colorMode"><option value="net">按网络着色</option><option value="uniform">统一绿色</option></select><label class="enhance-option" title="仅增强屏幕上细线的可见度，不改变布线尺寸和导出线宽"><input id="enhanceLines" type="checkbox" checked>细线增强</label><span id="colorHint">同一网络同色；颜色接近时，点击查看网络。</span></div>
+        <div id="viewport" class="viewport">
+          <svg id="drawing" xmlns="http://www.w3.org/2000/svg" aria-label="RDL 布线图" role="img"></svg>
+          <div class="empty-state" id="emptyState"><div class="empty-art" aria-hidden="true"><span></span><span></span><span></span><span></span><b>↗</b></div><h3>布线图将在这里显示</h3><p>上传表格并设置规则后，即可开始布线。</p><button id="emptyDemo" class="secondary-button">载入 20 对连接示例</button><small>圆形端点 · 几何净距检查 · SVG 矢量导出</small></div>
+          <div class="canvas-legend"><span><i class="legend-bump"></i>Bump 圆形</span><span><i class="legend-pad"></i>Pad 圆形</span><span><i id="routeLegend" class="legend-route"></i><span id="routeLegendText">彩色实线 · 已布通</span></span><span id="failedLegend"><i class="legend-failed"></i>红色虚线 · 未布通意图</span><span id="dieLegend" hidden><i class="legend-die"></i>Die 参考外形</span><span><i class="legend-boundary"></i>布线边界</span></div>
+          <div class="canvas-corner"><span id="cursorPosition">X — &nbsp; Y —</span><span class="axis">Y ↑ &nbsp; X →</span></div>
+          <div class="zoom-controls"><button id="zoomOut" aria-label="缩小">−</button><span id="zoomValue">100%</span><button id="zoomIn" aria-label="放大">+</button></div>
+        </div>
+        <div class="canvas-footer" id="canvasFooter" data-status="idle"><span><i></i><span id="canvasStatus">就绪 · 滚轮缩放，拖拽平移</span></span><span id="elapsed">本地布线引擎</span></div>
+        <div id="selectionPanel" class="selection-panel" hidden><div class="selection-heading"><span class="eyebrow">选中网络</span><i id="selectedSwatch" class="net-swatch"></i><strong id="selectedNet"></strong><button id="clearSelection" class="text-button" aria-label="取消网络选择" title="取消选择，恢复全部网络">×</button></div><div id="selectionDetails" class="selection-details"></div></div>
+      </section>
+      <p class="drawing-note" data-workspace-view="canvas">滚轮缩放 · 拖拽平移 · 点击线路查看网络。细线增强仅影响显示，SVG 使用实际线宽。</p>
+      <section class="details-panel" id="detailsPanel" data-workspace-view="details" role="tabpanel" aria-labelledby="detailsViewTab" tabindex="0" hidden>
+        <div class="details-toolbar"><div class="tabs" role="tablist" aria-label="连接与诊断"><button id="routesTab" class="active" role="tab" aria-selected="true" aria-controls="routesPane">连接列表 <span id="routeCount">0</span></button><button id="logsTab" role="tab" aria-selected="false" aria-controls="logsPane" tabindex="-1">运行日志 <span id="logCount">0</span></button></div><div class="route-filters"><input id="netSearch" type="search" placeholder="搜索网络 / 端点 ID" aria-label="搜索网络"><select id="statusFilter" aria-label="筛选状态"><option value="all">全部状态</option><option value="routed">已布通</option><option value="failed">未布通</option></select></div><button id="downloadLogs" class="link-button" hidden disabled>↓ 下载日志</button></div>
+        <div id="routesPane" class="table-scroll" role="tabpanel" aria-labelledby="routesTab"><table><thead><tr><th>NET / 网络</th><th>分支端点 → 端点</th><th>状态</th><th>线长</th><th>转弯</th><th>说明 / 线宽</th></tr></thead><tbody id="routeRows"><tr><td colspan="6" class="empty-row">连接与布线结果将在这里显示</td></tr></tbody></table></div>
+        <div class="list-footer" id="listFooter"><span id="visibleCount">尚无连接结果</span><span>点击线路或列表，查看网络详情</span></div>
+        <div id="logSaveStatus" role="status">日志将在布线时自动保存到本地。</div>
+        <pre id="logsPane" role="tabpanel" aria-labelledby="logsTab" tabindex="0" hidden>等待开始布线…</pre>
+      </section>
+      <footer class="workspace-footer"><span>RDL STUDIO / ENGINEERING PREVIEW</span><span>OpenROAD RDLRouter C++ · 本地独立引擎</span></footer>
+    </section>
+  </main>
+  <dialog id="professionalReportDialog" class="report-dialog" aria-label="专业评审报告预览">
+    <div class="report-dialog-toolbar"><div><span class="eyebrow">LIVE REPORT PREVIEW</span><h2>RDL 布线专业评审报告</h2></div><div class="report-dialog-actions"><button id="downloadReportHtml" class="bundle-button" disabled>下载 HTML</button><button id="reportDialogClose" class="dialog-close" aria-label="关闭报告预览">×</button></div></div>
+    <iframe id="professionalReportFrame" title="RDL 布线专业评审报告内容" sandbox="allow-same-origin" loading="lazy"></iframe>
+  </dialog>
+  <footer class="workflow-actions" aria-label="当前步骤操作">
+    <div class="action-status"><div id="message" class="message" role="status">先上传 Bump 和 Pad 两份表格，或载入示例。</div><div class="progress" role="progressbar" aria-label="当前已布通分支比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div id="progressBar"></div></div><div class="run-meta" id="runMeta" hidden><span id="progressText">正在准备</span><span id="runTime">0 s</span></div></div>
+    <div class="action-buttons"><button id="backStep" hidden>← 上一步</button><button id="nextStep" class="primary-button">下一步：核对连接 →</button><button id="routeBtn" class="primary-button" hidden>开始自动布线 →</button><button id="cancelBtn" class="cancel-button" hidden>取消计算</button><button id="resultBack" data-step="3" hidden>← 返回参数设置</button><button id="runningLogs" data-open-view="details" data-open-logs hidden>查看实时日志 →</button></div>
+  </footer>
+  <dialog id="llmDialog"><button id="closeLlmDialog" class="dialog-close" aria-label="关闭">×</button><span class="eyebrow">软件配置</span><h2>模型设置</h2>
+    <p>可使用 DeepSeek 官方接口，或填写你自己的 OpenAI 兼容中转站地址。配置保存在本机 SQLite 数据库；密钥不会在页面中回显。保存后，在布线设置中勾选 AI 辅助即可使用。</p>
+    <div class="form-grid llm-settings">
+      <label>接口类型<select id="llmProvider"><option value="openai-compatible">自定义中转站（OpenAI 兼容）</option><option value="deepseek">DeepSeek 官方</option></select></label>
+      <label>请求格式<select id="llmApiFormat"><option value="chat_completions">Chat Completions</option><option value="responses">Responses（原生）</option></select></label>
+      <label>推理强度<select id="llmReasoningEffort"><option value="low">低</option><option value="medium">中</option><option value="high" selected>高</option></select></label>
+      <label class="wide-field">接口地址<input id="llmEndpoint" type="url" placeholder="https://你的中转站/v1" autocomplete="url"></label>
+      <label>完整请求地址<input id="llmFullUrl" type="checkbox"> 已填写完整的 API 请求地址</label>
+      <label>模型名称<input id="llmModel" type="text" placeholder="例如：gpt-5.6-sol" autocomplete="off"></label>
+      <label class="wide-field">API 密钥<input id="llmApiKey" type="password" placeholder="粘贴服务商提供的密钥" autocomplete="new-password"></label>
+    </div>
+    <p class="field-note">请求路径会直接在接口地址后添加 /chat/completions 或 /responses；例如填写 https://ai.tkapi.site 就会请求 https://ai.tkapi.site/responses。Responses 请求使用关闭存储，并按所选推理强度发送。</p>
+    <p id="llmDialogStatus" class="llm-dialog-status" role="status" aria-live="polite"></p>
+    <div class="llm-actions"><button id="testLlmConfig" type="button" class="secondary-button">测试连接</button><button id="saveLlmConfig" type="button" class="primary-button">保存模型配置</button></div>
+  </dialog>
+  <dialog id="helpDialog"><button id="closeHelp" class="dialog-close" aria-label="关闭">×</button><span class="eyebrow">QUICK START</span><h2>让坐标成为可检查的布线。</h2>
+    <p>按顶部四步操作：上传表格 → 核对连接 → 设置并布线 → 查看结果。每一步的主要操作都在底部。可点击顶部步骤返回修改；布线过程中暂停编辑，仍可查看实时日志。完成后，在结果页下载完整结果包，或单独导出布线图和数据。</p>
+    <p>1. 上传 Bump 和 Pad 文件，自动识别“序号、Ball Name / PADName、X、Y、PAD Type、是否加粗RDL線寬”，清理首尾空白并显示检查结果。需要调整时，在“表格检查”中展开“高级：列对应 / 表头设置”。网络功能按名称推测，电气要求仍需核对规格。</p>
+    <p>2. 同名端点组成一个网络，由现有 OpenROAD 引擎动态选择连接目标，形成覆盖全部端点的 n−1 条分支，可含 Pad–Pad、Bump–Bump 连接。同网铜线可汇合；不同网保持净距。项目中已确认的名称关系自动采用，其他候选需逐项确认；未匹配端点保留为障碍。</p>
+    <p>3. Bump 和 Pad 均按圆形处理，直径优先取自表格，否则取宽高中较大值，缺失时使用默认直径。Die 框是参考外形；布线边界由端点外扩余量得到，当前允许走到 Die 外。两表须统一单位和原点；单位下拉框只改标记，不换算数值。</p>
+    <p>4. 按工艺填写线宽、间距，可保存为当前浏览器的规则模板。换项目或修改数据后需重新确认；未确认时仍可生成预览。加粗按指定固定线宽执行，空值代表待设置；尚未实现自动求 space 极限。红色虚线仅表示未布通意图。</p>
+    <p>5. 启动自动布线后，智能体检查、布线、独立 DRC 复核并保存结果。失败时最多运行 3 次：优先重布未连通或有 DRC 问题的网络，冻结干净网络；局部重布无可用范围时再改变网格或转弯参数。线宽、间距、连接关系和布线边界不变，不放宽工艺规则。每次搜索最多 300 秒、40 轮重布；复核和保存可能额外耗时。保留按 DRC、连通性、未布通分支、长度和转弯顺序比较的最佳结果，也可能返回部分布通。</p>
+    <p>结果包与诊断日志自动保存在项目 logs 目录，重启服务后仍保留。结果包含 SVG、路径 CSV、JSON 和中文报告。现有几何净距及连通性复核不等于完整工艺 DRC；不含多层过孔、差分/等长、电气签核或 GDS 导出。</p>
+    <p>默认由本机规则助手处理。服务端配置模型并勾选启用后，才向该模型发送列名、前 3 行样例、网络名与诊断摘要。模型只提供解释和待确认的列对应建议，不修改布线规则或连接。</p>
+    <button id="helpDone" class="primary-button">开始使用 ↗</button>
+  </dialog>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Optional dependency for connecting this local router to MCP-capable clients.
+mcp>=1.9,<2
