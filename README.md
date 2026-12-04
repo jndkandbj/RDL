@@ -1,5 +1,21 @@
 # RDL Studio
 
+## 版本管理
+
+当前软著登记快照：**V3.2**，Git 标签：[`v3.2-softcopyright`](https://github.com/jndkandbj/RDL/releases/tag/v3.2-softcopyright)。当前 `main` 指向提交 [`c026975`](https://github.com/jndkandbj/RDL/commit/c026975)，该提交包含软件著作权用户手册和登记材料。
+
+版本历史已经写入 Git，不是一次性压缩包：
+
+| 版本节点 | Git 提交 / 标签 | 用途 |
+| --- | --- | --- |
+| 初始版本 | [`ff1ec89`](https://github.com/jndkandbj/RDL/commit/ff1ec89) | 项目初始代码 |
+| 应用基线 | [`55e0e10`](https://github.com/jndkandbj/RDL/commit/55e0e10) | 申请软著时可作为之前的应用版本 |
+| 质量优化 | [`04f11ce`](https://github.com/jndkandbj/RDL/commit/04f11ce) | 增加布线质量指标和候选比较 |
+| V3.2 | [`33ec48d`](https://github.com/jndkandbj/RDL/commit/33ec48d) / [`v3.2`](https://github.com/jndkandbj/RDL/releases/tag/v3.2) | 限制无收益优化耗时的版本 |
+| 软著快照 | [`c026975`](https://github.com/jndkandbj/RDL/commit/c026975) / [`v3.2-softcopyright`](https://github.com/jndkandbj/RDL/releases/tag/v3.2-softcopyright) | 当前登记材料对应版本 |
+
+在 GitHub 页面点击 **Code → Tags** 可查看固定版本；点击文件列表上方的 **5 Commits** 可查看逐次修改记录。需要复现登记版本时使用 `git checkout v3.2-softcopyright`，需要复现早期应用基线时使用 `git checkout 55e0e10`。完整变更说明见 [`CHANGELOG.md`](CHANGELOG.md)。
+
 ## Local persistence
 
 The single-machine application stores project/job metadata and artifact indexes in `logs/rdl.sqlite3` (SQLite, WAL mode). A default local project is created automatically. Full route results and review/manufacturing outputs remain ordinary files under `logs/rdl-<job-id>/`; SQLite stores their paths, sizes, status, and compact summaries rather than BLOB copies. Diagnostic event streams remain in `logs/rdl-<job-id>.jsonl`. On restart, completed jobs are restored from the database and result files; jobs interrupted while queued/running are marked as interrupted instead of being silently reported as active. Back up the SQLite file together with the `logs/rdl-*` artifact directories to preserve a complete history.
