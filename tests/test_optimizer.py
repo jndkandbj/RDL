@@ -2,7 +2,7 @@ import copy
 import threading
 import unittest
 
-from rdl.agent import evaluate, local_scope, priority_order, route_quality, run
+from rdl.agent import evaluate, local_scope, priority_order, quality_scope, route_quality, run
 from rdl.drc import check
 from rdl.native_router import Router
 from rdl.router import prepare
@@ -82,9 +82,9 @@ class OptimizerTests(unittest.TestCase):
         self.assertGreater(tuple(-v for v in clean_obj['values']),
                            tuple(-v for v in detour_obj['values']))
 
-    def test_zero_drc_candidate_does_not_stop_quality_search_early(self):
+    def test_post_drc_quality_search_is_limited_to_one_bounded_candidate(self):
         inputs = prepare(payload())
-        calls = []
+        calls, routing_options = [], []
 
         class FixedRouter:
             def __init__(self, result):
@@ -95,15 +95,50 @@ class OptimizerTests(unittest.TestCase):
 
         def factory(terminals, pairs, rules, **kwargs):
             calls.append(rules['pitch'])
+            routing_options.append(kwargs['routing_options'])
             return FixedRouter(self.base_result())
 
-        result = run(inputs, {'max_passes': 2, 'rules_confirmed': True,
+        result = run(inputs, {'max_passes': 3, 'rules_confirmed': True,
                               'use_ai': False, 'profile_name': ''}, {},
                      threading.Event(), lambda **kwargs: None, factory)
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(result['agent']['history']), 2)
         self.assertEqual(result['agent']['history'][0]['drc']['errors'], 0)
-        self.assertEqual(result['agent']['stop_reason'], 'pass_limit')
+        self.assertEqual(routing_options[1]['time_limit'], 45)
+        self.assertEqual(result['agent']['stop_reason'], 'quality_no_improvement')
+
+    def test_improved_quality_candidate_is_adopted_without_a_third_pass(self):
+        inputs = prepare(payload())
+        clean = self.base_result()
+        detoured = copy.deepcopy(clean)
+        route = detoured['routes'][0]
+        route['length'] *= 2.1
+        detoured['stats']['total_length'] = sum(item['length'] for item in detoured['routes'])
+        candidates = [detoured, clean]
+
+        class FixedRouter:
+            def __init__(self, result):
+                self.result = result
+
+            def run(self):
+                return copy.deepcopy(self.result)
+
+        def factory(terminals, pairs, rules, **kwargs):
+            return FixedRouter(candidates.pop(0))
+
+        result = run(inputs, {'max_passes': 3, 'rules_confirmed': True,
+                              'use_ai': False, 'profile_name': ''}, {},
+                     threading.Event(), lambda **kwargs: None, factory)
+        self.assertEqual(len(result['agent']['history']), 2)
+        self.assertEqual(result['agent']['selected_pass'], 2)
+        self.assertEqual(result['agent']['stop_reason'], 'quality_improved')
+
+    def test_quality_scope_is_capped_to_small_worst_net_set(self):
+        routes = [{'net': f'N{i}', 'status': 'routed', 'source': [0, 0], 'target': [100, 0],
+                   'length': 300+i, 'bends': 10} for i in range(100)]
+        focus = quality_scope({'routes': routes})
+        self.assertEqual(len(focus), 6)
+        self.assertEqual(focus[0], 'N99')
 
     def test_local_reroute_respects_frozen_wire_and_passes_drc(self):
         ts, pairs, rules = prepare(payload())

@@ -128,8 +128,12 @@ class Router:
             self.log('加粗要求待设置，本次使用基础线宽预览；不能视为已满足加粗要求。')
         for warning in self.rules['analysis']['warnings']:
             self.log(warning)
+        requested_limit = self.routing_options.get('time_limit', TIME_LIMIT)
+        if type(requested_limit) not in (int, float) or not math.isfinite(requested_limit):
+            raise ValueError('routing time limit must be a finite number')
+        time_limit = 0.0 if requested_limit <= 0 else min(TIME_LIMIT, float(requested_limit))
         payload = {'terminals': self.ts, 'pairs': self.pairs, 'rules': self.rules,
-                   'routing_options': optimization, 'time_limit': TIME_LIMIT}
+                   'routing_options': optimization, 'time_limit': time_limit}
         events = queue.Queue()
         errors = []
         creationflags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
@@ -160,7 +164,7 @@ class Router:
             process.stdin.close()
             while True:
                 self.checkpoint()
-                if time.monotonic()-self.started > TIME_LIMIT+30:
+                if time.monotonic()-self.started > time_limit+30:
                     raise RuntimeError('本地引擎超过响应时限，已停止；请查看运行日志。')
                 try:
                     event = events.get(timeout=.1)

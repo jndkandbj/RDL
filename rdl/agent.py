@@ -530,7 +530,9 @@ def quality_scope(result, limit=None):
             ranked[route['net']] = max(ranked.get(route['net'], 0.0), severity)
     if not ranked:
         return []
-    count = max(1, math.ceil(len({r.get('net') for r in result.get('routes', []) if r.get('status') == 'routed'})*.25))
+    routed_net_count = len({r.get('net') for r in result.get('routes', []) if r.get('status') == 'routed'})
+    default_limit = min(6, max(1, math.ceil(routed_net_count*.10)))
+    count = default_limit if limit is None else max(1, min(default_limit, int(limit)))
     return [net for net, _ in sorted(ranked.items(), key=lambda item: (-item[1], item[0]))[:count]]
 
 
@@ -846,7 +848,9 @@ def run(inputs, opts, plan, cancel, report, router_factory):
                         'frozen_routes': len(routing_options.get('fixed_routes', [])),
                         'stats': copy.deepcopy(result['stats']), 'drc': copy.deepcopy(result['drc']['summary']),
                         'objective': objective, 'diagnosis': diagnostic})
-        if best is None or objective_rank(objective) > objective_rank(best['_objective']):
+        previous_best_met = bool(best and best['_objective'].get('target_met'))
+        improved_best = best is None or objective_rank(objective) > objective_rank(best['_objective'])
+        if improved_best:
             result['_objective'] = objective
             best, best_pass = result, index
         emit(log=f'第 {index} 次独立 DRC：{objective["drc_errors"]} 个错误；完整网络 '
@@ -856,9 +860,23 @@ def run(inputs, opts, plan, cancel, report, router_factory):
              diagnostic={'kind': 'agent_pass_end', 'pass': index, 'stats': result['stats'],
                          'drc': result['drc']['summary'], 'objective': objective, 'diagnosis': diagnostic})
         if objective['target_met'] and index < opts['max_passes']:
+            if not quality_scope(result):
+                stop_reason = 'quality_met'
+                emit(log='布通、独立 DRC 与路径质量门槛均已满足，无需生成额外候选。',
+                     diagnostic={'kind': 'agent_stop', 'reason': stop_reason,
+                                 'route_quality': objective['route_quality']})
+                break
             emit(log='布通与独立 DRC 门槛已满足；继续比较剩余质量优化候选，只有同样通过门槛的候选才可能胜出。',
                  diagnostic={'kind': 'agent_quality_search', 'pass': index,
                              'route_quality': objective['route_quality']})
+        if previous_best_met:
+            stop_reason = 'quality_improved' if improved_best else 'quality_no_improvement'
+            message = ('本轮质量候选优于原结果，已采用并结束质量搜索。' if improved_best else
+                       '本轮质量候选未优于已通过 DRC 的最佳结果，保留原结果并停止后续搜索。')
+            emit(log=message,
+                 diagnostic={'kind': 'agent_stop', 'reason': stop_reason,
+                             'best_pass': best_pass, 'candidate_pass': index})
+            break
         if diagnostic['items'] and all(d['code'] == 'escape' for d in diagnostic['items']):
             emit(log='剩余失败均提示端点中心处几何出线受阻，停止无效搜索重试，请核对端点数据和工艺。',
                  diagnostic={'kind': 'agent_stop', 'reason': 'escape'})
@@ -877,6 +895,10 @@ def run(inputs, opts, plan, cancel, report, router_factory):
                 stop_reason = 'no_candidate'
                 break
             current_rules, routing_options = candidate
+            if best['_objective'].get('target_met'):
+                # Quality exploration is opportunistic: do not let a rip-up search
+                # consume the 300-second recovery budget of an incomplete first pass.
+                routing_options['time_limit'] = 45
             next_focus = routing_options.get('reroute_nets', [])
             decision = (f'冻结 {len(routing_options.get("fixed_routes", []))} 条已通过线路，只重布 '
                         f'{len(next_focus)} 个问题网络' if next_focus else
